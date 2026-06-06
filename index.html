@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChromaMusic — 色彩から音楽を生み出す</title>
+<meta name="description" content="映像の色彩データをSUNO・Udioのプロンプトに変換する、世界初の色彩音楽論エンジン">
+<meta property="og:title" content="ChromaMusic">
+<meta property="og:description" content="色彩から音楽を生み出す、世界初の色彩音楽論エンジン">
+<meta property="og:url" content="https://chromamusic.art">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --border: rgba(255,255,255,0.07);
+    --text: #e8e6f0;
+    --muted: rgba(232,230,240,0.45);
+    --accent: #c8a2ff;
+    --hue: 200;
+    --sat: 70;
+    --val: 60;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.6;
+  }
+
+  /* Color orb background */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.18;
+    pointer-events: none;
+    transition: background 0.6s ease;
+    z-index: 0;
+  }
+  .orb1 { width: 600px; height: 600px; top: -200px; left: -200px; }
+  .orb2 { width: 400px; height: 400px; bottom: -100px; right: -100px; }
+
+  /* Layout */
+  .wrap { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 0 2rem; }
+
+  /* Header */
+  header {
+    padding: 2rem 0 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .logo span { color: var(--accent); font-style: italic; }
+  .badge {
+    font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--muted); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 999px;
+  }
+
+  /* Hero */
+  .hero { padding: 5rem 0 3rem; }
+  .hero-eyebrow {
+    font-size: 0.7rem; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 1.5rem;
+  }
+  .hero h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2.8rem, 6vw, 4.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 1.5rem;
+  }
+  .hero h1 em { font-style: italic; color: var(--accent); }
+  .hero p {
+    font-size: 0.9rem; line-height: 1.8;
+    color: var(--muted); max-width: 520px;
+  }
+
+  /* Main app card */
+  .app-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    margin: 2rem 0;
+    backdrop-filter: blur(12px);
+  }
+  .app-card-header {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 8px #4ade80;
+    animation: pulse-dot 2s infinite;
+  }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .app-card-title { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+  /* Color preview */
+  .color-preview {
+    width: 100%; height: 140px;
+    border-radius: 12px;
+    margin-bottom: 1.25rem;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.4s ease;
+  }
+  .color-preview-inner {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ring-anim {
+    position: absolute; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.15);
+    animation: ring-pulse 2.5s ease-in-out infinite;
+  }
+  @keyframes ring-pulse { 0%,100%{transform:scale(1);opacity:0.3} 50%{transform:scale(1.06);opacity:0.6} }
+
+  /* HSV chips */
+  .hsv-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 1.25rem; }
+  .hsv-chip {
+    text-align: center; padding: 10px 6px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .hsv-chip-label { font-size: 0.6rem; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; }
+  .hsv-chip-val { font-size: 1.4rem; font-weight: 500; color: var(--text); }
+
+  /* Sliders */
+  .slider-section { margin-bottom: 1.25rem; }
+  .slider-row { margin-bottom: 0.75rem; }
+  .slider-meta { display: flex; justify-content: space-between; margin-bottom: 5px; }
+  .slider-name { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.05em; }
+  .slider-val  { font-size: 0.7rem; color: var(--text); font-weight: 500; }
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 3px;
+    background: rgba(255,255,255,0.1); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent);
+    cursor: pointer; transition: transform 0.15s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+  .divider { height: 1px; background: var(--border); margin: 1.25rem 0; }
+
+  /* Map grid */
+  .map-grid { display: grid; gap: 6px; margin-bottom: 1.25rem; }
+  .map-row {
+    display: grid; grid-template-columns: 90px 1fr;
+    gap: 8px; align-items: start;
+    padding: 8px 10px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    transition: border-color 0.3s;
+  }
+  .map-row:hover { border-color: rgba(200,162,255,0.2); }
+  .map-key { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.06em; padding-top: 1px; }
+  .map-val { font-size: 0.72rem; color: var(--text); line-height: 1.5; }
+
+  /* Prompt box */
+  .prompt-label { font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .prompt-box {
+    background: rgba(200,162,255,0.06);
+    border: 1px solid rgba(200,162,255,0.2);
+    border-radius: 10px;
+    padding: 1rem;
+    font-size: 0.75rem; line-height: 1.8;
+    color: var(--text);
+    min-height: 70px;
+    margin-bottom: 10px;
+    word-break: break-word;
+  }
+  .prompt-tag {
+    display: inline-block;
+    padding: 2px 9px; border-radius: 999px;
+    font-size: 0.65rem; margin: 2px;
+    border: 1px solid;
+  }
+  .tag-h { background: rgba(139,92,246,0.15); color: #c4b5fd; border-color: rgba(139,92,246,0.3); }
+  .tag-s { background: rgba(16,185,129,0.12); color: #6ee7b7; border-color: rgba(16,185,129,0.25); }
+  .tag-v { background: rgba(245,158,11,0.12); color: #fcd34d; border-color: rgba(245,158,11,0.25); }
+  .tag-r { background: rgba(239,68,68,0.12); color: #fca5a5; border-color: rgba(239,68,68,0.25); }
+  .tag-t { background: rgba(59,130,246,0.12); color: #93c5fd; border-color: rgba(59,130,246,0.25); }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px;
+    border-radius: 8px; font-size: 0.72rem; cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    transition: all 0.15s; border: none;
+    letter-spacing: 0.03em;
+  }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-ghost:hover { border-color: rgba(200,162,255,0.4); color: var(--accent); }
+  .btn-accent {
+    background: rgba(200,162,255,0.15);
+    border: 1px solid rgba(200,162,255,0.3);
+    color: var(--accent);
+  }
+  .btn-accent:hover { background: rgba(200,162,255,0.25); }
+  .btn:active { transform: scale(0.97); }
+
+  /* OSC bar */
+  .osc-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 1.25rem;
+    font-size: 0.7rem;
+  }
+  .osc-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.2); transition: all 0.3s; }
+  .osc-dot.live { background: #4ade80; box-shadow: 0 0 6px #4ade80; animation: pulse-dot 1s infinite; }
+  .osc-label { flex: 1; color: var(--muted); }
+  .osc-addr { color: rgba(255,255,255,0.2); font-size: 0.6rem; }
+
+  /* Mode tabs */
+  .mode-tabs { display: flex; gap: 4px; margin-bottom: 1.25rem; }
+  .mode-tab {
+    padding: 5px 14px; border-radius: 999px;
+    font-size: 0.68rem; cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    transition: all 0.15s; letter-spacing: 0.05em;
+  }
+  .mode-tab.active { background: rgba(200,162,255,0.2); border-color: rgba(200,162,255,0.4); color: var(--accent); }
+
+  /* History */
+  .history-item {
+    padding: 8px 10px; margin-bottom: 5px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(255,255,255,0.02);
+    font-size: 0.68rem; color: var(--muted);
+    cursor: pointer; transition: all 0.15s;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .history-item:hover { border-color: rgba(200,162,255,0.25); color: var(--text); }
+  .history-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
+  .history-time { font-size: 0.6rem; color: rgba(255,255,255,0.2); flex-shrink: 0; }
+
+  /* Section label */
+  .section-label { font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+
+  /* 2 col grid */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media(max-width: 600px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Footer */
+  footer {
+    padding: 3rem 0;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px;
+  }
+  footer p { font-size: 0.7rem; color: var(--muted); }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* Reveal animation */
+  .reveal { opacity: 0; transform: translateY(16px); animation: reveal 0.6s ease forwards; }
+  @keyframes reveal { to { opacity: 1; transform: translateY(0); } }
+  .reveal:nth-child(1) { animation-delay: 0.1s; }
+  .reveal:nth-child(2) { animation-delay: 0.2s; }
+  .reveal:nth-child(3) { animation-delay: 0.35s; }
+  .reveal:nth-child(4) { animation-delay: 0.5s; }
+</style>
+</head>
+<body>
+
+<div class="orb orb1" id="orb1"></div>
+<div class="orb orb2" id="orb2"></div>
+
+<div class="wrap">
+  <header class="reveal">
+    <a href="/" class="logo">Chroma<span>Music</span></a>
+    <span class="badge">World's First · β</span>
+  </header>
+
+  <section class="hero">
+    <div class="hero-eyebrow reveal">色彩音楽論エンジン — Chromatic Music Theory Engine</div>
+    <h1 class="reveal">色が、<em>音楽になる</em></h1>
+    <p class="reveal">映像のHSV色彩データをリアルタイムにSUNO・Udio対応のプロンプトへ変換。TouchDesignerとのOSC連携により、世界で誰も実現していない映像×音楽生成の新しい表現を。</p>
+  </section>
+
+  <div class="app-card reveal">
+    <!-- OSC bar -->
+    <div class="osc-bar">
+      <div class="osc-dot" id="oscDot"></div>
+      <span class="osc-label" id="oscLabel">TouchDesigner 接続待機中</span>
+      <span class="osc-addr">ws://localhost:8080</span>
+      <button class="btn btn-ghost" style="padding:4px 10px;font-size:0.6rem" onclick="toggleSim()">SIM</button>
+    </div>
+
+    <!-- Mode tabs -->
+    <div class="mode-tabs">
+      <button class="mode-tab active" onclick="setMode('manual',this)">手動</button>
+      <button class="mode-tab" onclick="setMode('osc',this)">OSCライブ</button>
+      <button class="mode-tab" onclick="setMode('auto',this)">オート</button>
+    </div>
+
+    <div class="app-card-header">
+      <div class="status-dot"></div>
+      <span class="app-card-title">映像カラー → 音楽プロンプト リアルタイム変換</span>
+    </div>
+
+    <div class="two-col">
+      <!-- Left: input -->
+      <div>
+        <!-- Color preview -->
+        <div class="color-preview" id="colorPreview">
+          <div class="color-preview-inner">
+            <div class="ring-anim" style="width:100px;height:100px;animation-delay:0s"></div>
+            <div class="ring-anim" style="width:68px;height:68px;animation-delay:0.5s"></div>
+            <div class="ring-anim" style="width:36px;height:36px;animation-delay:1s"></div>
+          </div>
+        </div>
+
+        <!-- HSV display -->
+        <div class="hsv-row">
+          <div class="hsv-chip"><div class="hsv-chip-label">H</div><div class="hsv-chip-val" id="hDisp">200</div></div>
+          <div class="hsv-chip"><div class="hsv-chip-label">S</div><div class="hsv-chip-val" id="sDisp">70</div></div>
+          <div class="hsv-chip"><div class="hsv-chip-label">V</div><div class="hsv-chip-val" id="vDisp">60</div></div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="slider-section">
+          <div class="slider-row">
+            <div class="slider-meta"><span class="slider-name">色相 Hue</span><span class="slider-val" id="hVal">200°</span></div>
+            <input type="range" min="0" max="359" value="200" id="hSlider" oninput="updateHSV()">
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta"><span class="slider-name">彩度 Saturation</span><span class="slider-val" id="sVal">70%</span></div>
+            <input type="range" min="0" max="100" value="70" id="sSlider" oninput="updateHSV()">
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta"><span class="slider-name">明度 Value</span><span class="slider-val" id="vVal">60%</span></div>
+            <input type="range" min="0" max="100" value="60" id="vSlider" oninput="updateHSV()">
+          </div>
+          <div class="divider"></div>
+          <div class="slider-row">
+            <div class="slider-meta"><span class="slider-name">色相変化率 ΔH/s</span><span class="slider-val" id="dhVal">12</span></div>
+            <input type="range" min="0" max="60" value="12" id="dhSlider" oninput="updateHSV()">
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta"><span class="slider-name">彩度分散 σS</span><span class="slider-val" id="dsVal">20</span></div>
+            <input type="range" min="0" max="50" value="20" id="dsSlider" oninput="updateHSV()">
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: mapping -->
+      <div>
+        <div class="section-label">音楽パラメータ変換</div>
+        <div class="map-grid" id="mapGrid"></div>
+      </div>
+    </div>
+
+    <!-- Prompt output -->
+    <div class="divider"></div>
+    <div class="prompt-label">生成プロンプト — SUNO / Udio 対応</div>
+    <div class="prompt-box" id="promptBox"></div>
+    <div class="btn-row">
+      <button class="btn btn-accent" onclick="copyPrompt()">コピー</button>
+      <button class="btn btn-ghost" onclick="saveHistory()">保存</button>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div style="margin-bottom:3rem">
+    <div class="section-label">プロンプト履歴</div>
+    <div id="historyList"><p style="font-size:0.7rem;color:var(--muted)">保存するとここに表示されます</p></div>
+  </div>
+
+  <footer>
+    <p>© 2026 <a href="/">ChromaMusic</a> · 色彩音楽論エンジン · World's First</p>
+    <p>Built with ChromaMusic Engine · <a href="https://suno.com" target="_blank">SUNO</a> · <a href="https://derivative.ca" target="_blank">TouchDesigner</a></p>
+  </footer>
+</div>
+
+<script>
+const HUE_MAP = [
+  {r:[0,15],   chord:"minor",     mode:"Phrygian",      timbre:"distorted guitar, dark brass", mood:"ominous, primal"},
+  {r:[16,35],  chord:"dominant7", mode:"Mixolydian",    timbre:"warm brass, slide guitar",     mood:"intense, passionate"},
+  {r:[36,55],  chord:"major7",    mode:"Lydian",        timbre:"sax, electric piano",          mood:"euphoric, warm"},
+  {r:[56,75],  chord:"sus2",      mode:"Dorian",        timbre:"acoustic guitar, flute",       mood:"hopeful, grounded"},
+  {r:[76,150], chord:"minor7",    mode:"Dorian",        timbre:"clean guitar, marimba",        mood:"organic, flowing"},
+  {r:[151,185],chord:"maj9",      mode:"Ionian",        timbre:"ambient pads, piano",          mood:"calm, ethereal"},
+  {r:[186,240],chord:"minor9",    mode:"Aeolian",       timbre:"synth pads, cello",            mood:"introspective, cool"},
+  {r:[241,275],chord:"dim7",      mode:"Locrian",       timbre:"deep synth, bass clarinet",    mood:"mysterious, tense"},
+  {r:[276,310],chord:"aug",       mode:"Whole tone",    timbre:"strings, theremin",            mood:"dreamlike, unstable"},
+  {r:[311,340],chord:"minor-maj7",mode:"Harmonic minor",timbre:"violin, harpsichord",          mood:"dramatic, baroque"},
+  {r:[341,359],chord:"minor",     mode:"Phrygian",      timbre:"distorted guitar, dark brass", mood:"ominous, primal"},
+];
+const getH = h => HUE_MAP.find(d => h>=d.r[0] && h<=d.r[1]) || HUE_MAP[5];
+const satTex = s => s<15?{bpm:"60-70",feel:"sparse, near silence",density:"monophonic",dyn:"pp"}:s<35?{bpm:"70-90",feel:"minimal, meditative",density:"sparse polyphony",dyn:"p"}:s<55?{bpm:"90-110",feel:"balanced, coherent",density:"chamber",dyn:"mp"}:s<75?{bpm:"110-125",feel:"rich, expressive",density:"full band",dyn:"mf-f"}:{bpm:"125-145",feel:"saturated, intense",density:"dense orchestration",dyn:"ff"};
+const valTime = v => v<20?{period:"2am — deepest night",space:"anechoic, dry"}:v<40?{period:"dusk to midnight",space:"intimate room"}:v<60?{period:"overcast afternoon",space:"mid-sized hall"}:v<80?{period:"golden hour",space:"outdoor amphitheater"}:{period:"noon — peak sun",space:"vast cathedral reverb"};
+const dhRhythm = dh => dh<5?"steady pulse, no variation":dh<15?"gentle syncopation, subtle swing":dh<30?"complex cross-rhythms, polyrhythm":"extreme metric modulation, fractured time";
+const dsHarmony = ds => ds<10?"static harmony, one tonal center":ds<25?"modal color shifts, occasional tension":ds<40?"chromatic movement, frequent modulation":"atonal cluster chords, free improvisation";
+
+function buildPrompt(h,s,v,dh,ds){
+  const hd=getH(h),st=satTex(s),vt=valTime(v);
+  return `${hd.mood}, ${hd.timbre}, ${st.feel} texture, ${hd.mode} mode, ${hd.chord} harmony, ${st.bpm} BPM, ${dhRhythm(dh)}, ${dsHarmony(ds)}, ${vt.space}, ${st.dyn} dynamics, ${vt.period} atmosphere`;
+}
+function buildMap(h,s,v,dh,ds){
+  const hd=getH(h),st=satTex(s),vt=valTime(v);
+  return [
+    {key:"色相 → 調性",  val:`${hd.mode} / ${hd.chord}`,  tag:"tag-h"},
+    {key:"彩度 → 密度",  val:`${st.density}, ${st.bpm} BPM`, tag:"tag-s"},
+    {key:"明度 → 空間",  val:vt.space,                     tag:"tag-v"},
+    {key:"ΔH → リズム", val:dhRhythm(dh),                  tag:"tag-r"},
+    {key:"σS → 和声",   val:dsHarmony(ds),                 tag:"tag-t"},
+  ];
+}
+
+function hsvToRgb(h,s,v){
+  s/=100; v/=100;
+  const i=Math.floor(h/60)%6,f=h/60-Math.floor(h/60);
+  const p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);
+  const m=[[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i];
+  return m.map(x=>Math.round(x*255));
+}
+
+function updateHSV(){
+  const h=+document.getElementById('hSlider').value;
+  const s=+document.getElementById('sSlider').value;
+  const v=+document.getElementById('vSlider').value;
+  const dh=+document.getElementById('dhSlider').value;
+  const ds=+document.getElementById('dsSlider').value;
+
+  document.getElementById('hDisp').textContent=h;
+  document.getElementById('sDisp').textContent=s;
+  document.getElementById('vDisp').textContent=v;
+  document.getElementById('hVal').textContent=h+'°';
+  document.getElementById('sVal').textContent=s+'%';
+  document.getElementById('vVal').textContent=v+'%';
+  document.getElementById('dhVal').textContent=dh;
+  document.getElementById('dsVal').textContent=ds;
+
+  const [r,g,b]=hsvToRgb(h,s,v);
+  const col=`rgb(${r},${g},${b})`;
+  document.getElementById('colorPreview').style.background=col;
+  document.getElementById('orb1').style.background=col;
+  document.getElementById('orb2').style.background=`hsl(${(h+180)%360},${s}%,${v}%)`;
+
+  const rows=buildMap(h,s,v,dh,ds);
+  document.getElementById('mapGrid').innerHTML=rows.map(row=>`
+    <div class="map-row">
+      <span class="map-key">${row.key}</span>
+      <span class="map-val">${row.val}</span>
+    </div>`).join('');
+
+  const words=buildPrompt(h,s,v,dh,ds).split(', ');
+  const tags=['tag-h','tag-s','tag-v','tag-r','tag-t'];
+  document.getElementById('promptBox').innerHTML=words.map((w,i)=>`<span class="prompt-tag ${tags[i%tags.length]}">${w}</span>`).join(' ');
+
+  // Update slider track colors
+  document.querySelector('#hSlider').style.background=`linear-gradient(to right,${col} 0%,rgba(255,255,255,0.1) 100%)`;
+}
+
+function copyPrompt(){
+  const text=document.getElementById('promptBox').innerText;
+  navigator.clipboard.writeText(text).then(()=>{
+    const btn=event.target;
+    const orig=btn.textContent;
+    btn.textContent='コピー完了 ✓';
+    setTimeout(()=>{btn.textContent=orig;},1800);
+  });
+}
+
+let history=[];
+function saveHistory(){
+  const text=document.getElementById('promptBox').innerText;
+  const h=+document.getElementById('hSlider').value;
+  const s=+document.getElementById('sSlider').value;
+  const v=+document.getElementById('vSlider').value;
+  const now=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+  history.unshift({text,h,s,v,time:now});
+  if(history.length>6)history.pop();
+  renderHistory();
+}
+function renderHistory(){
+  const list=document.getElementById('historyList');
+  if(!history.length){list.innerHTML='<p style="font-size:0.7rem;color:var(--muted)">保存するとここに表示されます</p>';return;}
+  list.innerHTML=history.map((item,i)=>`
+    <div class="history-item" onclick="loadHistory(${i})">
+      <span class="history-text">${item.text}</span>
+      <span class="history-time">H${item.h} S${item.s} V${item.v} · ${item.time}</span>
+    </div>`).join('');
+}
+function loadHistory(i){
+  const item=history[i];
+  document.getElementById('hSlider').value=item.h;
+  document.getElementById('sSlider').value=item.s;
+  document.getElementById('vSlider').value=item.v;
+  updateHSV();
+}
+
+let simInterval=null;
+function toggleSim(){
+  if(simInterval){
+    clearInterval(simInterval); simInterval=null;
+    document.getElementById('oscDot').classList.remove('live');
+    document.getElementById('oscLabel').textContent='TouchDesigner 接続待機中';
+  } else {
+    document.getElementById('oscDot').classList.add('live');
+    document.getElementById('oscLabel').textContent='シミュレーション中 — /td/hsv';
+    simInterval=setInterval(()=>{
+      const t=Date.now()/1000;
+      document.getElementById('hSlider').value=Math.round((Math.sin(t*0.3)*0.5+0.5)*359);
+      document.getElementById('sSlider').value=Math.round((Math.sin(t*0.7+1)*0.3+0.55)*100);
+      document.getElementById('vSlider').value=Math.round((Math.sin(t*0.5+2)*0.2+0.6)*100);
+      document.getElementById('dhSlider').value=Math.round(Math.abs(Math.sin(t*0.4))*40);
+      document.getElementById('dsSlider').value=Math.round(Math.abs(Math.cos(t*0.6))*45);
+      updateHSV();
+    },200);
+  }
+}
+
+function setMode(mode,btn){
+  document.querySelectorAll('.mode-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(mode==='osc') document.getElementById('oscLabel').textContent='OSCポート8080でリッスン中';
+  if(mode==='auto') toggleSim();
+}
+
+updateHSV();
+</script>
+</body>
+</html>

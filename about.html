@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>このサイトについて — ChromaMusic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0a0a0f; --surface:#12121a; --border:rgba(255,255,255,0.07); --text:#e8e6f0; --muted:rgba(232,230,240,0.55); --accent:#c8a2ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; line-height:1.9; }
+  .wrap { max-width:680px; margin:0 auto; padding:3rem 2rem 5rem; }
+  a { color:var(--accent); }
+  .logo { font-family:'DM Serif Display',serif; font-size:1.3rem; text-decoration:none; color:var(--text); }
+  .logo span { color:var(--accent); font-style:italic; }
+  h1 { font-family:'DM Serif Display',serif; font-size:2.2rem; margin:2.5rem 0 1.5rem; font-weight:400; }
+  h2 { font-family:'DM Serif Display',serif; font-size:1.3rem; margin:2.2rem 0 0.8rem; font-weight:400; color:var(--accent); }
+  p, li { font-size:0.85rem; color:var(--muted); margin-bottom:1rem; }
+  ul { padding-left:1.3rem; margin-bottom:1rem; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:1.5rem; margin:1.5rem 0; }
+  .back { font-size:0.75rem; display:inline-block; margin-top:3rem; }
+  .nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
+  .nav-links { font-size:0.7rem; }
+  .nav-links a { color:var(--muted); margin-left:14px; text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="nav">
+    <a href="/" class="logo">Chroma<span>Music</span></a>
+    <div class="nav-links">
+      <a href="/terms.html">利用規約</a>
+      <a href="/operator.html">運営者情報</a>
+    </div>
+  </div>
+
+  <h1>このサイトについて</h1>
+
+  <p>ChromaMusicは、映像の色彩（HSV値）を音楽生成AI向けのテキストプロンプトに変換する、個人開発の実験的なツールです。</p>
+
+  <div class="card">
+    <p style="margin-bottom:0;color:var(--text)">私たちが大切にしている前提を、最初にはっきり書いておきます。<br><br>
+    <strong>このツールは、音楽家の創作活動を代替するものではありません。</strong></p>
+  </div>
+
+  <h2>作った理由</h2>
+  <p>映像と音を結びつける表現を考えていたときに、「色には固有の質感や気分がある」という感覚を、何らかの形で言語化できないかと思ったのがきっかけです。色相・彩度・明度を音楽理論の語彙（調性、リズム、空間性など）に翻訳するルールを作り、それをSUNOやUdioのようなプロンプトベースの音楽生成AIに渡せる形にしました。</p>
+
+  <h2>このツールでできないこと</h2>
+  <ul>
+    <li>このツール自体は音楽を生成しません。生成するのはテキストのプロンプトのみです。</li>
+    <li>実際の音楽生成は、外部サービス（SUNO・Udioなど）の上で、各サービスの技術・規約のもとで行われます。</li>
+    <li>プロが時間をかけて作る編曲・演奏・ミックスの代わりにはなりません。あくまで「最初の取っ掛かり」を作るための道具です。</li>
+  </ul>
+
+  <h2>音楽制作に関わる方へ</h2>
+  <p>AI音楽生成をめぐっては、学習データの取り扱いや著作権について音楽業界全体で議論が続いていることを認識しています。このツールは音楽生成AIそのものを開発しているわけではなく、既存のAIサービスに渡すプロンプトを作る補助ツールという位置づけです。生成AIと人間の創作の関係については様々な立場があることを理解した上で、映像表現に携わる方が新しい選択肢を持てるように、という意図で公開しています。</p>
+  <p>ご意見やご懸念があれば、<a href="/operator.html">運営者情報</a>に記載の連絡先までお寄せください。</p>
+
+  <h2>生成された音楽の権利について</h2>
+  <p>本サイトで生成されるのはテキストプロンプトのみであり、それを用いてSUNOやUdio等で生成された音楽の著作権・商用利用可否は、各サービスの利用規約・プランに従います。詳しくは<a href="/terms.html">利用規約</a>をご確認ください。</p>
+
+  <a class="back" href="/">← トップに戻る</a>
+</div>
+</body>
+</html>
